@@ -29,10 +29,18 @@ export const TimelineView = memo(function TimelineView({ onAction }: { onAction?
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       try {
-        const parsed = JSON.parse(saved);
-        if (parsed.length === defaultOrder.length) return parsed;
+        const parsed: unknown = JSON.parse(saved);
+        // Every chart exactly once; anything else (an old format, a hand edit) is not an order.
+        if (
+          Array.isArray(parsed) &&
+          parsed.length === defaultOrder.length &&
+          defaultOrder.every((key) => parsed.includes(key))
+        ) {
+          return parsed as ChartKey[];
+        }
+        console.warn("Ignoring the saved chart order: it is not a list of the five charts");
       } catch (e) {
-        console.error("Error parsing saved chart order", e);
+        console.warn("Ignoring the saved chart order: it could not be read", e);
       }
     }
     return defaultOrder;
