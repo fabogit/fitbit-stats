@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { InlineNotice, notify, type Notice } from "@/components/ui/notice";
+import { InlineNotice, type Notice } from "@/components/ui/notice";
 import { dobBounds } from "@/lib/biometrics";
 import { useEtlJob } from "../../features/job/useEtlJob";
 import { DataPathField } from "./DataPathField";
@@ -11,11 +11,12 @@ import { useProfileForm, type ProfileValues } from "./useProfileForm";
 import { validateProfile, type FieldErrors } from "./validation";
 
 interface ConfigFormProps {
-  onSuccess: () => void;
+  /** The form is done. A notice, if there is one, is for the caller to show once it has closed the form. */
+  onSuccess: (notice?: Notice) => void;
   submitLabel?: string;
 }
 
-/** Shown after the dialog closes, so it says what happened to the values just entered. */
+/** Shown after the dialog has closed, so it says what happened to the values just entered. */
 const BUSY_NOTICE =
   "A calculation was already running; its progress is shown above. Your changes were not saved.";
 
@@ -50,8 +51,7 @@ export function ConfigForm({ onSuccess, submitLabel = "Start Calculation" }: Con
     }
     // The dialog closes either way; the progress is the job status in the store.
     // Another run in progress means the values just entered were not used.
-    if (outcome.kind === "busy") notify({ kind: "info", text: BUSY_NOTICE });
-    onSuccess();
+    onSuccess(outcome.kind === "busy" ? { kind: "info", text: BUSY_NOTICE } : undefined);
   };
 
   return (
@@ -88,7 +88,7 @@ export function ConfigForm({ onSuccess, submitLabel = "Start Calculation" }: Con
           type="button"
           variant="outline"
           className="flex-1 h-12"
-          onClick={onSuccess}
+          onClick={() => onSuccess()}
           disabled={job.starting}
         >
           Skip / Close

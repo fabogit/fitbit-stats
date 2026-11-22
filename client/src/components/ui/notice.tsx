@@ -90,6 +90,11 @@ export function notify(notice: Notice): void {
 /**
  * Where `notify` messages appear. Mounted once, before any message, so screen
  * readers announce what is added to it.
+ *
+ * Keep the literal `aria-live` attribute and keep the region mounted: when a
+ * dialog opens, Radix hides the rest of the page with aria-hidden, and the
+ * library it uses (aria-hidden) leaves out exactly the elements that already
+ * have `aria-live`. `role="status"` alone is live too, but does not count.
  */
 export function NoticeRegion() {
   const list = useSyncExternalStore(subscribe, getEntries);
