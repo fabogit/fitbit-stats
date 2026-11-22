@@ -75,6 +75,16 @@ const dashboardSlice = createSlice({
     setDateRange(state, action: PayloadAction<DateRange>) {
       state.dateRange = action.payload;
     },
+    /**
+     * Forgets the data and the period: the data was deleted. A failed read after this
+     * must not bring it back, so the caller dispatches this before reading again.
+     */
+    dataCleared(state) {
+      state.data = [];
+      state.dateRange = null;
+      state.error = null;
+      state.status = "idle";
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -104,16 +114,15 @@ const dashboardSlice = createSlice({
       })
       .addCase(fetchHealthData.rejected, (state, action) => {
         if (action.meta.requestId !== state.requestId) return;
-        // Never keep showing data that could not be refreshed.
+        // The data and the period stay: the dashboard shows what was loaded earlier,
+        // with the error above it. Deleted data is dropped by `dataCleared` instead.
         state.status = "failed";
         state.error = action.error.message || "Unknown error";
-        state.data = [];
-        state.dateRange = null;
       });
   },
 });
 
-export const { setDateRange } = dashboardSlice.actions;
+export const { setDateRange, dataCleared } = dashboardSlice.actions;
 
 type DashboardRoot = { dashboard: DashboardState };
 

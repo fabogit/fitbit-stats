@@ -5,6 +5,7 @@ import {
   selectDashboardStatus,
   selectData,
   selectDateRange,
+  selectHasData,
   selectHasFilteredData,
 } from "./features/dashboard/dashboardSlice";
 import { waitForServer } from "@/lib/api";
@@ -22,7 +23,7 @@ import { BriefView } from "./components/dashboard/views/BriefView";
 import { SettingsModal } from "./components/dashboard/SettingsModal";
 import { EtlProgressBanner } from "./components/dashboard/EtlProgressBanner";
 import { EtlWarningsBanner } from "./components/dashboard/EtlWarningsBanner";
-import { DataErrorState } from "./components/dashboard/DataErrorState";
+import { DataErrorState, DataReloadBanner } from "./components/dashboard/DataErrorState";
 import { Header } from "./components/dashboard/Header";
 import { LandingPage } from "./components/onboarding/LandingPage";
 import { StartupScreen } from "./components/dashboard/StartupScreen";
@@ -38,6 +39,7 @@ function App() {
   const dispatch = useAppDispatch();
   const status = useAppSelector(selectDashboardStatus);
   const hasFilteredData = useAppSelector(selectHasFilteredData);
+  const hasData = useAppSelector(selectHasData);
   const data = useAppSelector(selectData);
   const dateRange = useAppSelector(selectDateRange);
   const [activeTab, setActiveTab] = useState("overview");
@@ -207,6 +209,8 @@ function App() {
             {/* NoDataState draws its own progress when there is nothing to show */}
             {hasFilteredData && <EtlProgressBanner />}
             <EtlWarningsBanner />
+            {/* A failed reload with data on screen: the views stay, with the error above them. */}
+            {status === "failed" && hasData && <DataReloadBanner />}
             <div className="p-4 md:p-8 flex-1">
               {/* One boundary for each view: another tab starts clean, and new data or
                   a new period tries the failed view again. */}
@@ -216,7 +220,7 @@ function App() {
                 resetKeys={[data, dateRange]}
                 fallback={(error, reset) => <ViewErrorFallback error={error} reset={reset} />}
               >
-                {status === "failed" ? (
+                {status === "failed" && !hasData ? (
                   <DataErrorState onRecalculate={() => setIsSettingsOpen(true)} />
                 ) : (
                   <>
