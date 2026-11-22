@@ -428,7 +428,9 @@ async def run_brief(payload: dict = None):
     try:
         brief = get_daily_brief(date)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # The log is where the details go; the answer must not carry the message (it can hold paths).
+        logger.exception("Daily brief failed")
+        raise HTTPException(status_code=500, detail="Could not generate the brief") from e
     if "error" in brief:
         raise HTTPException(status_code=404, detail=brief["error"])
     return brief
