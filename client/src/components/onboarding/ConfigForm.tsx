@@ -56,6 +56,8 @@ export function ConfigForm({ onSuccess, submitLabel = "Start Calculation" }: Con
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4 text-left">
+      {/* Not dismissible: it says why the fields are empty, for as long as they are. */}
+      <InlineNotice notice={form.loadError ? { kind: "error", text: form.loadError } : null} />
       <ProfileFields
         values={form.values}
         errors={errors}

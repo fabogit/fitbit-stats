@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiFetch, waitForServer } from "@/lib/api";
+import { waitForServer } from "@/lib/api";
+import {
+  formConfigMessage,
+  loadSavedConfig,
+  UNREACHABLE_REASON,
+  type SavedConfig,
+} from "@/lib/savedConfig";
 import { defaultDataPath, isDesktopRelativePath } from "./usePathCheck";
 
 export type Gender = "" | "male" | "female";
@@ -22,6 +28,8 @@ export interface ProfileForm {
   clear(): void;
   server: ServerState;
   retryServer(): void;
+  /** Why the saved configuration could not be loaded; null when it was, or has not been tried yet. */
+  loadError: string | null;
 }
 
 const emptyValues = (): ProfileValues => ({
@@ -31,15 +39,6 @@ const emptyValues = (): ProfileValues => ({
   weight: "",
   data_path: defaultDataPath(),
 });
-
-/** What GET /api/config answers; every field may be missing. */
-interface SavedConfig {
-  dob?: string;
-  gender?: string;
-  height?: number;
-  weight?: number;
-  data_path?: string;
-}
 
 /** The saved value of each field, where there is one that can be used. */
 function savedValues(data: SavedConfig): Partial<ProfileValues> {
@@ -64,6 +63,7 @@ export function useProfileForm(): ProfileForm {
   const [values, setValues] = useState<ProfileValues>(emptyValues);
   const [server, setServer] = useState<ServerState>("starting");
   const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const modified = useRef(new Set<keyof ProfileValues>());
 
   useEffect(() => {
@@ -77,17 +77,23 @@ export function useProfileForm(): ProfileForm {
   useEffect(() => {
     if (server !== "ready") return;
     const controller = new AbortController();
-    apiFetch("/api/config", { signal: controller.signal })
-      .then((res) => res.json())
-      .then((data: SavedConfig | null) => {
-        if (!data) return;
-        const fill = savedValues(data);
+    loadSavedConfig(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.kind === "failed") {
+          setLoadError(formConfigMessage(result.reason));
+          return;
+        }
+        setLoadError(null);
+        const fill = savedValues(result.config);
         for (const key of modified.current) delete fill[key];
         // Applied on top of whatever the user has typed so far.
         setValues((prev) => ({ ...prev, ...fill }));
       })
       .catch((err) => {
-        if (!controller.signal.aborted) console.error("Could not fetch config:", err);
+        if (controller.signal.aborted) return;
+        console.error("Could not fetch config:", err);
+        setLoadError(formConfigMessage(UNREACHABLE_REASON));
       });
     return () => controller.abort();
   }, [server]);
@@ -100,11 +106,13 @@ export function useProfileForm(): ProfileForm {
     // A configuration still on its way is the one that was just deleted.
     for (const key of Object.keys(emptyValues())) modified.current.add(key as keyof ProfileValues);
     setValues(emptyValues());
+    // The configuration it could not read is gone with the rest.
+    setLoadError(null);
   }, []);
   const retryServer = useCallback(() => {
     setServer("starting");
     setAttempt((n) => n + 1);
   }, []);
 
-  return { values, set, clear, server, retryServer };
+  return { values, set, clear, server, retryServer, loadError };
 }

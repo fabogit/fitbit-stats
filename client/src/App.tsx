@@ -7,7 +7,8 @@ import {
   selectDateRange,
   selectHasFilteredData,
 } from "./features/dashboard/dashboardSlice";
-import { apiFetch, waitForServer } from "@/lib/api";
+import { waitForServer } from "@/lib/api";
+import { dashboardConfigMessage, loadSavedConfig } from "@/lib/savedConfig";
 import { restartServer, useDesktopServer, useLogLocation } from "@/lib/desktopServer";
 import { loadJobStatus } from "./features/job/jobApi";
 import { useJobStatus } from "./features/job/useJobStatus";
@@ -26,7 +27,7 @@ import { Header } from "./components/dashboard/Header";
 import { LandingPage } from "./components/onboarding/LandingPage";
 import { StartupScreen } from "./components/dashboard/StartupScreen";
 import { ServerBanner } from "./components/dashboard/ServerBanner";
-import { NoticeRegion } from "./components/ui/notice";
+import { NoticeRegion, notify } from "./components/ui/notice";
 import { ErrorBoundary, PageErrorFallback, ViewErrorFallback } from "./components/ErrorBoundary";
 
 /** Where the start sequence is: waiting for the server, failed, first run, or the dashboard. */
@@ -67,6 +68,8 @@ function App() {
   useEffect(() => {
     if (readyGeneration !== undefined && startup === "unreachable" && retriedFor.current !== readyGeneration) {
       retriedFor.current = readyGeneration;
+      // A reaction to an external store (the desktop shell's report), not a value derived from state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setStartAttempt((n) => n + 1);
     }
   }, [readyGeneration, startup]);
@@ -89,16 +92,22 @@ function App() {
         // the status connection keeps trying and the data read below reports
         // a server that is really down.
         await loadJobStatus(dispatch).catch((e) => console.warn("Job status unavailable:", e));
-        const resp = await apiFetch("/api/config");
-        if (!resp.ok) throw new Error(`Config request failed (HTTP ${resp.status})`);
-        const configData = await resp.json();
+        // Throws only if the server does not answer. A configuration that cannot be
+        // read does not stop the start: the data may be fine.
+        const config = await loadSavedConfig(signal);
         if (signal.aborted) return;
         const result = await dispatch(fetchHealthData());
         if (signal.aborted) return;
-        const noConfig = !configData || !configData.dob;
+        const configFailed = config.kind === "failed";
+        const noConfig = configFailed || !config.config.dob;
         const noData = fetchHealthData.fulfilled.match(result) && result.payload.length === 0;
         // A failed load is shown by the dashboard as an error, never as "no data".
-        setStartup(noConfig && noData ? "first-run" : "ready");
+        const firstRun = noConfig && noData;
+        setStartup(firstRun ? "first-run" : "ready");
+        // The first-run form says so itself; the dashboard has no form to say it.
+        if (configFailed && !firstRun) {
+          notify({ kind: "error", text: dashboardConfigMessage(config.reason) });
+        }
       } catch (e) {
         console.error("Start sequence failed:", e);
         if (!signal.aborted) setStartup("unreachable");
