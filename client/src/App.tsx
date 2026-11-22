@@ -3,6 +3,8 @@ import { useAppDispatch, useAppSelector } from "./store/store";
 import {
   fetchHealthData,
   selectDashboardStatus,
+  selectData,
+  selectDateRange,
   selectHasFilteredData,
 } from "./features/dashboard/dashboardSlice";
 import { apiFetch, waitForServer } from "@/lib/api";
@@ -25,6 +27,7 @@ import { LandingPage } from "./components/onboarding/LandingPage";
 import { StartupScreen } from "./components/dashboard/StartupScreen";
 import { ServerBanner } from "./components/dashboard/ServerBanner";
 import { NoticeRegion } from "./components/ui/notice";
+import { ErrorBoundary, PageErrorFallback, ViewErrorFallback } from "./components/ErrorBoundary";
 
 /** Where the start sequence is: waiting for the server, failed, first run, or the dashboard. */
 type Startup = "starting" | "unreachable" | "first-run" | "ready";
@@ -33,6 +36,8 @@ function App() {
   const dispatch = useAppDispatch();
   const status = useAppSelector(selectDashboardStatus);
   const hasFilteredData = useAppSelector(selectHasFilteredData);
+  const data = useAppSelector(selectData);
+  const dateRange = useAppSelector(selectDateRange);
   const [activeTab, setActiveTab] = useState("overview");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [startup, setStartup] = useState<Startup>("starting");
@@ -193,17 +198,26 @@ function App() {
             {hasFilteredData && <EtlProgressBanner />}
             <EtlWarningsBanner />
             <div className="p-4 md:p-8 flex-1">
-              {status === "failed" ? (
-                <DataErrorState onRecalculate={() => setIsSettingsOpen(true)} />
-              ) : (
-                <>
-                  {activeTab === "overview" && <OverviewView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "timeline" && <TimelineView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "analytics" && <AnalyticsView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "brief" && <BriefView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "datagrid" && <DataGridView onAction={() => setIsSettingsOpen(true)} />}
-                </>
-              )}
+              {/* One boundary for each view: another tab starts clean, and new data or
+                  a new period tries the failed view again. */}
+              <ErrorBoundary
+                key={activeTab}
+                label={`view ${activeTab}`}
+                resetKeys={[data, dateRange]}
+                fallback={(error, reset) => <ViewErrorFallback error={error} reset={reset} />}
+              >
+                {status === "failed" ? (
+                  <DataErrorState onRecalculate={() => setIsSettingsOpen(true)} />
+                ) : (
+                  <>
+                    {activeTab === "overview" && <OverviewView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "timeline" && <TimelineView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "analytics" && <AnalyticsView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "brief" && <BriefView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "datagrid" && <DataGridView onAction={() => setIsSettingsOpen(true)} />}
+                  </>
+                )}
+              </ErrorBoundary>
             </div>
           </main>
         </div>
@@ -220,4 +234,11 @@ function App() {
   );
 }
 
-export default App;
+/** The page boundary: an error anywhere in `App` shows a message instead of an empty window. */
+export default function AppRoot() {
+  return (
+    <ErrorBoundary label="app" fallback={(error) => <PageErrorFallback error={error} />}>
+      <App />
+    </ErrorBoundary>
+  );
+}
