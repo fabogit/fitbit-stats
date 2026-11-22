@@ -53,8 +53,8 @@ function App() {
     return true;
   });
 
-  // Keeps state.job in step with the server for the whole life of the app.
-  useJobStatus();
+  // Keeps state.job in step with the server for the whole life of the app; says if that connection is lost.
+  const liveLost = useJobStatus();
 
   // The desktop shell's report on the server (null in the web build). Until the page
   // has started, a server that failed gets a screen of its own; later, a banner.
@@ -242,7 +242,10 @@ function App() {
   return (
     <>
       {renderContent()}
-      {!startFailed && <ServerBanner />}
+      {/* During the start there is the start screen to say what is wrong. */}
+      {!startFailed && (
+        <ServerBanner liveUpdatesLost={liveLost && (startup === "ready" || startup === "first-run")} />
+      )}
       <NoticeRegion />
     </>
   );

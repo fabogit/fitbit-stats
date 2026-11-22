@@ -3,27 +3,37 @@ import { Button } from "@/components/ui/button";
 import { useDesktopServer, useLogLocation } from "@/lib/desktopServer";
 import { restartServerOrNotify } from "./serverActions";
 
+interface ServerBannerProps {
+  /** The status connection has been down for a while (web and desktop). */
+  liveUpdatesLost?: boolean;
+}
+
 /**
- * Tells the user that the local server stopped while the app is open: it is
- * being restarted, or it gave up and can be restarted by hand. A floating
- * message, not a screen: what is already on display stays readable.
- * Desktop only, and only after the server has been up once (the start has its
- * own screen).
+ * Tells the user what is wrong with the connection to the local server while the
+ * app is open, in one place and one message at a time:
+ *  - the server stopped and gave up: it can be restarted by hand (desktop);
+ *  - the server stopped and is being restarted (desktop);
+ *  - the server is there but the live status connection is down.
+ * The first two are desktop only, and only after the server has been up once (the
+ * start has its own screen). A floating message, not a screen: what is already on
+ * display stays readable.
  */
-export function ServerBanner() {
+export function ServerBanner({ liveUpdatesLost = false }: ServerBannerProps) {
   const server = useDesktopServer();
   const state = server?.info?.state;
-  const shown = Boolean(server?.everReady) && (state === "starting" || state === "failed");
-  const failed = state === "failed";
-  const logPath = useLogLocation(shown && failed);
-  if (!shown) return null;
+  const everReady = Boolean(server?.everReady);
+  const failed = everReady && state === "failed";
+  const restarting = everReady && state === "starting";
+  const liveLost = liveUpdatesLost && !failed && !restarting;
+  const logPath = useLogLocation(failed);
 
   return (
     <div
       data-testid="server-banner-region"
-      className="pointer-events-none fixed inset-x-0 top-3 z-[100] flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 top-3 z-[100] flex flex-col items-center gap-2 px-4"
     >
-      {failed ? (
+      {failed && (
+        // An alert that is inserted is announced reliably.
         <div
           role="alert"
           data-testid="server-banner-failed"
@@ -41,16 +51,32 @@ export function ServerBanner() {
             <p className="break-all text-xs text-muted-foreground">Log file: {logPath}</p>
           )}
         </div>
-      ) : (
-        <div
-          role="status"
-          data-testid="server-banner-restarting"
-          className="pointer-events-auto flex items-center gap-3 rounded-md border border-amber-500/40 bg-background px-4 py-3 shadow-lg"
-        >
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-500" />
-          <p className="text-sm font-medium">The local server stopped. Restarting…</p>
-        </div>
       )}
+      {/* Mounted before it has anything to say: a live region that appears together
+          with its content is announced unreliably. */}
+      <div role="status" aria-live="polite" className="flex flex-col items-center gap-2">
+        {restarting && (
+          <div
+            data-testid="server-banner-restarting"
+            className="pointer-events-auto flex items-center gap-3 rounded-md border border-amber-500/40 bg-background px-4 py-3 shadow-lg"
+          >
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-500" />
+            <p className="text-sm font-medium">The local server stopped. Restarting…</p>
+          </div>
+        )}
+        {liveLost && (
+          <div
+            data-testid="server-banner-live-lost"
+            className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-md border border-amber-500/40 bg-background px-4 py-3 shadow-lg"
+          >
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-500" />
+            <p className="text-sm font-medium">
+              No live connection to the server. Progress and new data will appear when it is back.
+              Reconnecting…
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
