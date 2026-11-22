@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { apiFetch } from "@/lib/api";
+import { useLogLocation } from "@/lib/desktopServer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,13 +12,31 @@ import { useAppSelector } from "@/store/store";
 import { NoDataState } from "../NoDataState";
 import { selectDateBounds, selectHasFilteredData } from "@/features/dashboard/dashboardSlice";
 
+/** Why a brief could not be generated: a message, or the status the server answered with. */
+type BriefError = { kind: "text"; text: string } | { kind: "http"; status: number };
+
+/** The server answered 404 only when no calculated data exists. */
+const NO_DATA_TEXT =
+  "Could not generate the brief: no calculated data was found. Recalculate your data, then try again.";
+
+function briefErrorText(error: BriefError): string {
+  if (error.kind === "text") return error.text;
+  const lead = `Could not generate the brief (HTTP ${error.status}).`;
+  // The web build cannot tell Docker from a dev server; Docker is how it is run.
+  return isTauri()
+    ? lead
+    : `${lead} Details are in the server log; with Docker, run: docker compose logs api-server`;
+}
+
 export function BriefView({ onAction }: { onAction?: () => void }) {
   const hasFilteredData = useAppSelector(selectHasFilteredData);
   const { min: minDataDate, max: maxDataDate } = useAppSelector(selectDateBounds);
   const [date, setDate] = useState("");
   const [loading, setLoading] = useState(false);
   const [briefData, setBriefData] = useState<ParsedBrief | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<BriefError | null>(null);
+  // Only the desktop has a log file to point to, and only a server error is in it.
+  const logPath = useLogLocation(isTauri() && error?.kind === "http");
 
   if (!hasFilteredData) {
     return <NoDataState onAction={onAction} />;
@@ -32,21 +52,38 @@ export function BriefView({ onAction }: { onAction?: () => void }) {
     setBriefData(null);
     setError(null);
     try {
-      const resp = await apiFetch("/api/brief", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date }),
-      });
-      
-      if (!resp.ok) {
-        throw new Error(`Server error: ${resp.statusText}`);
+      let resp: Response;
+      try {
+        resp = await apiFetch("/api/brief", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date }),
+        });
+      } catch (e) {
+        console.error("Brief request failed:", e);
+        setError({ kind: "text", text: "Could not generate the brief: the local server did not answer." });
+        return;
       }
-      
-      const data = await resp.json();
+
+      if (resp.status === 404) {
+        setError({ kind: "text", text: NO_DATA_TEXT });
+        return;
+      }
+      if (!resp.ok) {
+        console.error("Brief request failed: HTTP", resp.status);
+        setError({ kind: "http", status: resp.status });
+        return;
+      }
+
+      let data: ParsedBrief;
+      try {
+        data = await resp.json();
+      } catch (e) {
+        console.error("The brief is not JSON:", e);
+        setError({ kind: "text", text: "Could not generate the brief: the server did not answer with JSON." });
+        return;
+      }
       setBriefData(data);
-    } catch (e) {
-      console.error(e);
-      setError("Error generating brief. Check backend logs.");
     } finally {
       setLoading(false);
     }
@@ -107,8 +144,16 @@ export function BriefView({ onAction }: { onAction?: () => void }) {
       )}
 
       {error && !loading && (
-        <Card className="border-destructive/20 bg-destructive/5 py-12 flex flex-col items-center justify-center text-center px-6">
-           <p className="text-destructive font-medium">{error}</p>
+        <Card
+          role="alert"
+          className="border-destructive/20 bg-destructive/5 py-12 flex flex-col items-center justify-center text-center px-6"
+        >
+          <p className="text-destructive font-medium">{briefErrorText(error)}</p>
+          {logPath && error.kind === "http" && (
+            <p className="mt-2 break-all text-xs text-muted-foreground">
+              Details are in the log file: {logPath}
+            </p>
+          )}
         </Card>
       )}
 
