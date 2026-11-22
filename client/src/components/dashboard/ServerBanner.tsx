@@ -1,6 +1,7 @@
 import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { restartServer, useDesktopServer, useLogLocation } from "@/lib/desktopServer";
+import { useDesktopServer, useLogLocation } from "@/lib/desktopServer";
+import { restartServerOrNotify } from "./serverActions";
 
 /**
  * Tells the user that the local server stopped while the app is open: it is
@@ -31,7 +32,7 @@ export function ServerBanner() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
             <p className="min-w-0 flex-1 text-sm font-medium">The local server stopped</p>
-            <Button size="sm" onClick={() => void restartServer().catch(console.error)}>
+            <Button size="sm" onClick={restartServerOrNotify}>
               <RefreshCw className="mr-2 h-4 w-4" />
               Restart server
             </Button>

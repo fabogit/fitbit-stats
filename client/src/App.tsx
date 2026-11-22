@@ -9,7 +9,7 @@ import {
 } from "./features/dashboard/dashboardSlice";
 import { waitForServer } from "@/lib/api";
 import { dashboardConfigMessage, loadSavedConfig } from "@/lib/savedConfig";
-import { restartServer, useDesktopServer, useLogLocation } from "@/lib/desktopServer";
+import { useDesktopServer, useLogLocation } from "@/lib/desktopServer";
 import { loadJobStatus } from "./features/job/jobApi";
 import { useJobStatus } from "./features/job/useJobStatus";
 import { Sidebar } from "./components/dashboard/Sidebar";
@@ -27,6 +27,7 @@ import { Header } from "./components/dashboard/Header";
 import { LandingPage } from "./components/onboarding/LandingPage";
 import { StartupScreen } from "./components/dashboard/StartupScreen";
 import { ServerBanner } from "./components/dashboard/ServerBanner";
+import { restartServerOrNotify } from "./components/dashboard/serverActions";
 import { NoticeRegion, notify } from "./components/ui/notice";
 import { ErrorBoundary, PageErrorFallback, ViewErrorFallback } from "./components/ErrorBoundary";
 
@@ -141,7 +142,7 @@ function App() {
           message={server?.info?.message}
           logPath={logPath}
           onRetry={() => setStartAttempt((n) => n + 1)}
-          onRestart={() => void restartServer().catch(console.error)}
+          onRestart={restartServerOrNotify}
         />
       );
     }
