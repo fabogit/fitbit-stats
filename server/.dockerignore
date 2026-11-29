@@ -17,8 +17,10 @@ env
 build
 dist
 
-# Local data and environment files (data and output are mounted at run time)
+# Local data and environment files (data and output are mounted at run time;
+# `output` is where a server run from sources writes)
 data
+output
 shared
 .env
 .env.*

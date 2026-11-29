@@ -56,8 +56,15 @@ yarn-error.log*
 data
 server/data
 
+# Where the server writes when run from sources
+server/output/
+
 *.csv
 dashboard_data.json
+session_config.json
+last_run.json
+job_state.json
+etl_warnings.json
 
 # ==========================
 # TAURI & RUST (Client Sidecar)
