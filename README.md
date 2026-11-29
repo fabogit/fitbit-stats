@@ -11,12 +11,12 @@
 FitStats is a **cross-platform Desktop Application** designed to locally analyze, visualize, and benchmark personal health data exported from Fitbit. Since V3.0 it is a standalone desktop app: a **Tauri v2** shell hosts a **React/Redux** dashboard and starts a **Python PyInstaller** analytics engine as a sidecar. No Docker, no manual script executions, and no dependency setup are required for the end user. The same FastAPI server also runs unchanged in a Docker stack for people who prefer a web interface or a home-lab deployment.
 
 - **Key Patterns:**
-  - **Python Sidecar (Engine):** A standalone program compiled with PyInstaller (one folder, shipped with the app as a bundle resource declared in `client/src-tauri/tauri.conf.json`). It heavily utilizes Pandas for ETL and metabolic math without requiring the user to have Python installed.
-  - **Tauri v2 Wrapper:** Provides a lightweight native OS window with full filesystem sandboxing capabilities and native directory pickers. The shell supervises the sidecar (`client/src-tauri/src/sidecar.rs`): it starts the server on a free port of `127.0.0.1`, learns the port from a `FITSTATS_READY` line on the server's stdout, and restarts the server if it stops.
+  - **Python Sidecar (Engine):** A standalone program compiled with PyInstaller (one folder, shipped with the app as a bundle resource declared in `client/src-tauri/tauri.conf.json`). It uses Pandas for ETL and metabolic math without requiring the user to have Python installed.
+  - **Tauri v2 Wrapper:** Provides a native OS window (the system webview) and native directory pickers, with Tauri permissions reduced to what the frontend uses. The shell supervises the sidecar (`client/src-tauri/src/sidecar.rs`): it starts the server on a free port of `127.0.0.1`, learns the port from a `FITSTATS_READY` line on the server's stdout, and restarts the server if it stops.
   - **Unified FastAPI Backend (`server/api.py`):** One API centralizes ETL, metabolic math, and health briefing logic, and serves both the Tauri desktop environment and standalone Docker deployments.
   - **Asynchronous Processing:** Heavy Data Merging (ETL) runs in a background thread managed by a `JobManager` (`server/jobs.py`), so no HTTP route is blocked; a second run is refused with `409` while one is in progress.
   - **Calculation Status:** The server keeps the status of the last calculation (`GET /api/status`: progress, outcome, skipped files). A **WebSocket (`/ws/status`)** sends that status as soon as a client connects and on every change, so reloading the page, opening a second window or restarting the server never loses track of a run; the last status is saved in `last_run.json` next to the dashboard data.
-  - **Privacy-First (100% Offline):** Your health data never leaves your computer. The Python engine computes the metrics and safely writes them to your highly-isolated local `AppData` directory (`$APPDATA/com.fitstats`). The dashboard loads them from there through the local API.
+  - **Privacy-First (100% Offline):** Your health data never leaves your computer. The Python engine computes the metrics and writes them to your local app data folder (`com.fitstats`; the paths are listed under Getting Started). The dashboard loads them from there through the local API.
 
 ### Execution Modes & Data Flow
 
@@ -167,7 +167,7 @@ xattr -cr /Applications/FitStats.app
 
 _(Or drag the app icon into the terminal after typing `xattr -cr `)._ This removes the quarantine flag and allows the app to start normally.
 
-_(Note: The app remembers your biometrics and folder path securely inside your OS's AppData for subsequent launches!)_
+_(Note: The app remembers your biometrics and folder path in your app data folder for subsequent launches!)_
 
 #### 🩺 If the app reports a problem with the local server
 
@@ -200,12 +200,12 @@ For users who prefer a web-based interface or home lab deployment, a full Docker
 
 #### Quick Start
 
-1. Ensure you have **Docker** and **Docker Compose** installed.
+1. Ensure you have **Docker** with **Docker Compose v2** (the `docker compose` command) installed.
 2. Clone this repository.
 3. Place your unzipped Fitbit export in a folder named `data` in the project root (or modify the volume mount in `docker-compose.yml`).
 4. Run the stack:
    ```bash
-   docker-compose up -d --build
+   docker compose up -d --build
    ```
 5. Open your browser to [**http://localhost:8080**](http://localhost:8080), or to `http://<host>:8080` from another machine on your network.
 
@@ -319,7 +319,7 @@ cargo check --locked
 
 ### CI/CD Workflow (GitHub Actions)
 
-This repository is equipped with a fully automated Release Pipeline designed to cross-compile the application for all major Operating Systems at once without needing physical hardware.
+This repository has an automated release pipeline that builds the application for Windows, macOS and Linux on GitHub-hosted runners, without needing physical hardware for each system.
 
 - **Trigger:** The workflow is triggered automatically when a new Git tag starting with `v` is pushed to the repository (e.g., `git tag v3.1.0 && git push origin v3.1.0`).
 - **Matrix Strategy:** It spins up three parallel cloud instances (`ubuntu-latest`, `macos-latest`, `windows-latest`).
