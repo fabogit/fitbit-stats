@@ -66,8 +66,8 @@ flowchart LR
 
 If you are looking for older versions of the project:
 
-- **[v1 (Legacy)](../../tree/v1):** The original Python scripts and basic data parsing.
-- **[v2 (Legacy)](../../tree/v2):** The first React web interface with Docker support.
+- **[v1 (Legacy)](../../tree/v1):** The original Python scripts and basic data parsing. [Live demo](https://fitbit-dashboard-v1.netlify.app/) (synthetic data)
+- **[v2 (Legacy)](../../tree/v2):** The first React web interface with Docker support. [Live demo](https://fitbit-dashboard-v2.netlify.app/) (synthetic data)
 - **[Standalone](../../tree/main):** The current active development branch (v3.x).
 
 ---
