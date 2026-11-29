@@ -16,7 +16,7 @@ FitStats is a **cross-platform Desktop Application** designed to locally analyze
   - **Unified FastAPI Backend (`server/api.py`):** One API centralizes ETL, metabolic math, and health briefing logic, and serves both the Tauri desktop environment and standalone Docker deployments.
   - **Asynchronous Processing:** Heavy Data Merging (ETL) runs in a background thread managed by a `JobManager` (`server/jobs.py`), so no HTTP route is blocked; a second run is refused with `409` while one is in progress.
   - **Calculation Status:** The server keeps the status of the last calculation (`GET /api/status`: progress, outcome, skipped files). A **WebSocket (`/ws/status`)** sends that status as soon as a client connects and on every change, so reloading the page, opening a second window or restarting the server never loses track of a run; the last status is saved in `last_run.json` next to the dashboard data.
-  - **Privacy-First (100% Offline):** Your health data never leaves your computer. The Python engine computes the metrics and safely writes them to your highly-isolated local `AppData` directory (`$APPDATA/com.fitstats`). React reads it from there seamlessly.
+  - **Privacy-First (100% Offline):** Your health data never leaves your computer. The Python engine computes the metrics and safely writes them to your highly-isolated local `AppData` directory (`$APPDATA/com.fitstats`). The dashboard loads them from there through the local API.
 
 ### Execution Modes & Data Flow
 
@@ -50,8 +50,8 @@ flowchart LR
     SIDECAR --- ETL
     API --- ETL
     ETL -- "write (atomic replace)" --> OUT
-    OUT -- "GET /api/data" --> WEBVIEW
-    OUT -- "GET /api/data" --> BROWSER
+    SIDECAR -- "GET /api/data reads" --> OUT
+    API -- "GET /api/data reads" --> OUT
 ```
 
 **Two execution modes, one server.** The React client talks to the API only through `/api` and `/ws`:
