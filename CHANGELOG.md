@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [3.1.0] - 2026-12-XX
 
-Feature and robustness release. The desktop server is now a one-directory bundle on a free local port, the Docker stack is reduced to the API and the frontend behind one port, the client shows errors instead of failing silently, and the server code was restructured with a test suite behind it. The changes were verified on Linux (desktop app, Docker stack and web client); the Windows and macOS builds were not tested by hand. The release workflow now publishes drafts, but a full release with these changes has not been run yet.
+Feature and robustness release. The desktop server is now a one-directory bundle on a free local port, the Docker stack is reduced to the API and the frontend behind one port, the client shows errors instead of failing silently, and the server code was restructured with a test suite behind it. The changes were verified on Linux (desktop app, Docker stack and web client); the Windows and macOS builds were not tested by hand.
 
 ### Upgrade notes
 
@@ -17,7 +17,7 @@ Feature and robustness release. The desktop server is now a one-directory bundle
 - **Docker:** the stack no longer watches the `data/` folder. After adding or changing files there, recalculate from the web interface, as in the desktop app.
 - **Desktop:** the local server no longer listens on port 8000. It picks a free port at every start, so another program using 8000 no longer interferes with it.
 - **Desktop:** the app now writes `FitStats.log` in the log folder of your system (for example `~/Library/Logs/com.fitstats/` on macOS), and the error screens show its path.
-- **Desktop, Linux:** the data folder now follows `XDG_DATA_HOME` when it is set. There is no automatic migration from the folder used before: if you kept data somewhere else, the app shows the start page once and calculates again from your export.
+- **Desktop, Linux:** the data folder now follows `XDG_DATA_HOME` when it is set. Earlier versions used `~/.local/share/com.fitstats` even when `XDG_DATA_HOME` pointed elsewhere, and there is no automatic migration: in that case the app shows the start page once and calculates again from your export.
 - **Development:** a server started from the sources writes its files to `server/output/` instead of `client/public/`. The old files in `client/public/` can be deleted.
 
 ### Added
@@ -41,7 +41,7 @@ Feature and robustness release. The desktop server is now a one-directory bundle
 - The Docker web frontend proxies `/api/` and `/ws/` to the API, with gzip for JSON, JavaScript, CSS and SVG; the web client uses relative URLs. The `frontend` service no longer mounts the data volume (#39, #37).
 - Charts are no longer redrawn on every progress update (#37).
 - Release builds are published as drafts and made public only when every build succeeds; the release workflow smoke-tests the server and the installed app on each system. UPX is disabled and pnpm is pinned to 10.34.9. `apt-get` steps retry and have timeouts (#46, #85, #38).
-- The desktop app uses the `u` and `X utf8` interpreter options for the server, so output with non-ASCII paths no longer depends on the console encoding (#38).
+- The bundled server runs Python with the `u` and `X utf8` options, so its output is unbuffered and output with non-ASCII paths no longer depends on the console encoding (#38).
 - Unknown routes show the app instead of a blank page, and `/dashboard` stays in the address bar (#45).
 
 ### Fixed
@@ -54,7 +54,7 @@ Feature and robustness release. The desktop server is now a one-directory bundle
 - Docker: the old data files in `client/public/` were copied into the web image and survived a reset until the next rebuild; the build contexts of the client and the server now exclude host dependencies, build output, caches, local data and environment files (#99).
 - An unreadable saved configuration is reported in the form and on the dashboard instead of "server unreachable"; a failed Daily Brief shows the cause and where the logs are; an invalid saved chart order is ignored instead of crashing the Timeline; unhandled server errors answer a JSON 500 (#84).
 - Focus returns to the page after the settings dialog closes (#84).
-- The server started from the sources no longer writes generated files into the repository (#106).
+- The server started from the sources no longer writes generated files into tracked folders of the repository; it uses the ignored `server/output/` folder (#106).
 
 ### Security
 
