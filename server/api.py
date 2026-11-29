@@ -168,6 +168,42 @@ class TokenMiddleware:
         await send({"type": "websocket.close", "code": 1008})
 
 
+class UnhandledErrorMiddleware:
+    """Answers an exception that no endpoint handled with a normal 500 JSON response.
+
+    Without it the exception reaches the server's outermost handler, which sends a bare
+    plain-text 500 from outside CORSMiddleware: no Access-Control-Allow-Origin header, so
+    the desktop webview (another origin than the API) reports a network failure, "server
+    not reachable", instead of an HTTP error. The error is logged with its traceback; the
+    answer never carries the exception message (it can hold file paths).
+    Only for http requests. If the response has already started it is too late to
+    answer: the exception goes on. WebSocket and lifespan scopes pass through untouched.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def tracking_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception:
+            if started:
+                raise
+            logger.exception("Unhandled error in %s %s", scope["method"], scope["path"])
+            response = JSONResponse({"detail": "Internal server error"}, status_code=500)
+            await response(scope, receive, send)
+
+
 @asynccontextmanager
 async def lifespan(_app):
     if expected_token():
@@ -180,9 +216,13 @@ async def lifespan(_app):
 
 app = FastAPI(title="FitStats Config API", lifespan=lifespan)
 
-# Order matters: CORS is added last so it wraps the token check and also
-# decorates the 401 responses for the app's own origins.
+# Order matters, and the last one added is the outermost: token check (innermost), then the
+# error answer, then CORS. CORS wraps both, so the 401 and the 500 answers carry the
+# Access-Control-* headers for the app's own origins. The error answer wraps the token
+# check, so a failure in the check itself also gets a normal answer; it must stay inside
+# CORS: outside it, the 500 would again have no CORS headers.
 app.add_middleware(TokenMiddleware)
+app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -428,7 +468,9 @@ async def run_brief(payload: dict = None):
     try:
         brief = get_daily_brief(date)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # The log is where the details go; the answer must not carry the message (it can hold paths).
+        logger.exception("Daily brief failed")
+        raise HTTPException(status_code=500, detail="Could not generate the brief") from e
     if "error" in brief:
         raise HTTPException(status_code=404, detail=brief["error"])
     return brief

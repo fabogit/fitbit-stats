@@ -129,8 +129,10 @@ def test_invalid_start_does_not_start_a_run(client, gate):
 def test_start_that_cannot_save_the_form_starts_nothing(out, monkeypatch, gate):
     monkeypatch.setattr(config, "CLIENT_PUBLIC_DIR", str(out / "missing"))
     with TestClient(api.app) as c:
-        with pytest.raises(OSError):
-            c.post("/api/start", json=BODY)
+        # The OSError is answered with a plain 500 (see UnhandledErrorMiddleware), not raised.
+        r = c.post("/api/start", json=BODY)
+        assert r.status_code == 500
+        assert r.json() == {"detail": "Internal server error"}
         assert c.get("/api/status").json()["state"] == "idle"
     assert not gate.configs
 

@@ -3,10 +3,14 @@ import { useAppDispatch, useAppSelector } from "./store/store";
 import {
   fetchHealthData,
   selectDashboardStatus,
+  selectData,
+  selectDateRange,
+  selectHasData,
   selectHasFilteredData,
 } from "./features/dashboard/dashboardSlice";
-import { apiFetch, waitForServer } from "@/lib/api";
-import { restartServer, useDesktopServer, useLogLocation } from "@/lib/desktopServer";
+import { waitForServer } from "@/lib/api";
+import { dashboardConfigMessage, loadSavedConfig } from "@/lib/savedConfig";
+import { useDesktopServer, useLogLocation } from "@/lib/desktopServer";
 import { loadJobStatus } from "./features/job/jobApi";
 import { useJobStatus } from "./features/job/useJobStatus";
 import { Sidebar } from "./components/dashboard/Sidebar";
@@ -19,12 +23,14 @@ import { BriefView } from "./components/dashboard/views/BriefView";
 import { SettingsModal } from "./components/dashboard/SettingsModal";
 import { EtlProgressBanner } from "./components/dashboard/EtlProgressBanner";
 import { EtlWarningsBanner } from "./components/dashboard/EtlWarningsBanner";
-import { DataErrorState } from "./components/dashboard/DataErrorState";
+import { DataErrorState, DataReloadBanner } from "./components/dashboard/DataErrorState";
 import { Header } from "./components/dashboard/Header";
 import { LandingPage } from "./components/onboarding/LandingPage";
 import { StartupScreen } from "./components/dashboard/StartupScreen";
 import { ServerBanner } from "./components/dashboard/ServerBanner";
-import { NoticeRegion } from "./components/ui/notice";
+import { restartServerOrNotify } from "./components/dashboard/serverActions";
+import { NoticeRegion, notify } from "./components/ui/notice";
+import { ErrorBoundary, PageErrorFallback, ViewErrorFallback } from "./components/ErrorBoundary";
 
 /** Where the start sequence is: waiting for the server, failed, first run, or the dashboard. */
 type Startup = "starting" | "unreachable" | "first-run" | "ready";
@@ -33,6 +39,9 @@ function App() {
   const dispatch = useAppDispatch();
   const status = useAppSelector(selectDashboardStatus);
   const hasFilteredData = useAppSelector(selectHasFilteredData);
+  const hasData = useAppSelector(selectHasData);
+  const data = useAppSelector(selectData);
+  const dateRange = useAppSelector(selectDateRange);
   const [activeTab, setActiveTab] = useState("overview");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [startup, setStartup] = useState<Startup>("starting");
@@ -44,8 +53,8 @@ function App() {
     return true;
   });
 
-  // Keeps state.job in step with the server for the whole life of the app.
-  useJobStatus();
+  // Keeps state.job in step with the server for the whole life of the app; says if that connection is lost.
+  const liveLost = useJobStatus();
 
   // The desktop shell's report on the server (null in the web build). Until the page
   // has started, a server that failed gets a screen of its own; later, a banner.
@@ -62,6 +71,8 @@ function App() {
   useEffect(() => {
     if (readyGeneration !== undefined && startup === "unreachable" && retriedFor.current !== readyGeneration) {
       retriedFor.current = readyGeneration;
+      // A reaction to an external store (the desktop shell's report), not a value derived from state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setStartAttempt((n) => n + 1);
     }
   }, [readyGeneration, startup]);
@@ -84,16 +95,22 @@ function App() {
         // the status connection keeps trying and the data read below reports
         // a server that is really down.
         await loadJobStatus(dispatch).catch((e) => console.warn("Job status unavailable:", e));
-        const resp = await apiFetch("/api/config");
-        if (!resp.ok) throw new Error(`Config request failed (HTTP ${resp.status})`);
-        const configData = await resp.json();
+        // Throws only if the server does not answer. A configuration that cannot be
+        // read does not stop the start: the data may be fine.
+        const config = await loadSavedConfig(signal);
         if (signal.aborted) return;
         const result = await dispatch(fetchHealthData());
         if (signal.aborted) return;
-        const noConfig = !configData || !configData.dob;
+        const configFailed = config.kind === "failed";
+        const noConfig = configFailed || !config.config.dob;
         const noData = fetchHealthData.fulfilled.match(result) && result.payload.length === 0;
         // A failed load is shown by the dashboard as an error, never as "no data".
-        setStartup(noConfig && noData ? "first-run" : "ready");
+        const firstRun = noConfig && noData;
+        setStartup(firstRun ? "first-run" : "ready");
+        // The first-run form says so itself; the dashboard has no form to say it.
+        if (configFailed && !firstRun) {
+          notify({ kind: "error", text: dashboardConfigMessage(config.reason) });
+        }
       } catch (e) {
         console.error("Start sequence failed:", e);
         if (!signal.aborted) setStartup("unreachable");
@@ -127,7 +144,7 @@ function App() {
           message={server?.info?.message}
           logPath={logPath}
           onRetry={() => setStartAttempt((n) => n + 1)}
-          onRestart={() => void restartServer().catch(console.error)}
+          onRestart={restartServerOrNotify}
         />
       );
     }
@@ -192,18 +209,29 @@ function App() {
             {/* NoDataState draws its own progress when there is nothing to show */}
             {hasFilteredData && <EtlProgressBanner />}
             <EtlWarningsBanner />
+            {/* A failed reload with data on screen: the views stay, with the error above them. */}
+            {status === "failed" && hasData && <DataReloadBanner />}
             <div className="p-4 md:p-8 flex-1">
-              {status === "failed" ? (
-                <DataErrorState onRecalculate={() => setIsSettingsOpen(true)} />
-              ) : (
-                <>
-                  {activeTab === "overview" && <OverviewView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "timeline" && <TimelineView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "analytics" && <AnalyticsView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "brief" && <BriefView onAction={() => setIsSettingsOpen(true)} />}
-                  {activeTab === "datagrid" && <DataGridView onAction={() => setIsSettingsOpen(true)} />}
-                </>
-              )}
+              {/* One boundary for each view: another tab starts clean, and new data or
+                  a new period tries the failed view again. */}
+              <ErrorBoundary
+                key={activeTab}
+                label={`view ${activeTab}`}
+                resetKeys={[data, dateRange]}
+                fallback={(error, reset) => <ViewErrorFallback error={error} reset={reset} />}
+              >
+                {status === "failed" && !hasData ? (
+                  <DataErrorState onRecalculate={() => setIsSettingsOpen(true)} />
+                ) : (
+                  <>
+                    {activeTab === "overview" && <OverviewView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "timeline" && <TimelineView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "analytics" && <AnalyticsView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "brief" && <BriefView onAction={() => setIsSettingsOpen(true)} />}
+                    {activeTab === "datagrid" && <DataGridView onAction={() => setIsSettingsOpen(true)} />}
+                  </>
+                )}
+              </ErrorBoundary>
             </div>
           </main>
         </div>
@@ -214,10 +242,20 @@ function App() {
   return (
     <>
       {renderContent()}
-      {!startFailed && <ServerBanner />}
+      {/* During the start there is the start screen to say what is wrong. */}
+      {!startFailed && (
+        <ServerBanner liveUpdatesLost={liveLost && (startup === "ready" || startup === "first-run")} />
+      )}
       <NoticeRegion />
     </>
   );
 }
 
-export default App;
+/** The page boundary: an error anywhere in `App` shows a message instead of an empty window. */
+export default function AppRoot() {
+  return (
+    <ErrorBoundary label="app" fallback={(error) => <PageErrorFallback error={error} />}>
+      <App />
+    </ErrorBoundary>
+  );
+}

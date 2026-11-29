@@ -1,6 +1,7 @@
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity } from "lucide-react";
 import { ModeToggle } from "@/components/mode-toggle";
+import { notify } from "@/components/ui/notice";
 import { ConfigForm } from "./ConfigForm";
 
 interface LandingPageProps {
@@ -25,7 +26,13 @@ export function LandingPage({ onSuccess }: LandingPageProps) {
         </CardHeader>
 
         <div className="px-6 pb-6 pt-2">
-          <ConfigForm onSuccess={onSuccess} />
+          {/* No dialog here: nothing to wait for before the message. */}
+          <ConfigForm
+            onSuccess={(notice) => {
+              if (notice) notify(notice);
+              onSuccess();
+            }}
+          />
         </div>
       </Card>
     </div>

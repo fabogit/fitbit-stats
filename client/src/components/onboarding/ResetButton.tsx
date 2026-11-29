@@ -12,7 +12,7 @@ import {
 import type { Notice } from "@/components/ui/notice";
 import { apiFetch } from "@/lib/api";
 import { useAppDispatch, useAppSelector } from "../../store/store";
-import { fetchHealthData } from "../../features/dashboard/dashboardSlice";
+import { dataCleared, fetchHealthData } from "../../features/dashboard/dashboardSlice";
 import { selectIsRunning } from "../../features/job/jobSlice";
 
 interface ResetButtonProps {
@@ -52,7 +52,9 @@ export function ResetButton({ disabled, onCleared, onOutcome }: ResetButtonProps
         onOutcome({ kind: "error", text: `Could not delete the data (HTTP ${resp.status}).` });
       } else {
         onCleared();
-        // The empty data makes the dashboard show its "no data" state.
+        // Drop what is on screen first: if the read below fails, the deleted data must not
+        // be shown again. The empty data makes the dashboard show its "no data" state.
+        dispatch(dataCleared());
         dispatch(fetchHealthData());
         onOutcome({ kind: "success", text: "All data deleted." });
       }
