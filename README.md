@@ -177,6 +177,17 @@ pnpm tauri build
 
 ---
 
+### Running the Server from Sources
+
+```bash
+cd server
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python api.py   # listens on 127.0.0.1:8000 (FITSTATS_PORT changes the port)
+```
+
+Run from sources, the server writes its files (session, results, last run) to `server/output/`, whatever folder you start it from, unless `CLIENT_PUBLIC_DIR` names another one. The folder is ignored by git and by the Docker build context.
+
 ### Running the CI Checks Locally
 
 Every pull request runs the same checks (`.github/workflows/ci.yml`). To run them on your machine:
