@@ -1,6 +1,7 @@
 """Where the app keeps its files: the packaged server and the desktop shell must agree."""
 import platform
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -49,10 +50,48 @@ def test_frozen_server_started_by_hand_on_windows_uses_appdata(frozen, monkeypat
     assert config.initial_output_dir() == str(frozen / "roaming" / "com.fitstats")
 
 
-def test_a_shell_folder_is_not_used_when_not_frozen_unless_named(monkeypatch, tmp_path):
+@pytest.fixture
+def from_sources(monkeypatch, tmp_path):
+    """Pretends to run from sources, with the default folder moved into a temporary one."""
     monkeypatch.delattr(sys, "frozen", raising=False)
     monkeypatch.delenv("CLIENT_PUBLIC_DIR", raising=False)
-    assert config.initial_output_dir().endswith("public")
-    monkeypatch.setenv("CLIENT_PUBLIC_DIR", str(tmp_path / "out"))
-    assert config.initial_output_dir() == str(tmp_path / "out")
-    assert not (tmp_path / "out").exists()             # not created here: the pipeline does it
+    monkeypatch.setattr(config, "SOURCE_OUTPUT_DIR", tmp_path / "sources" / "output")
+    return tmp_path
+
+
+def test_the_default_of_a_server_run_from_sources_is_next_to_config_py():
+    assert config.SOURCE_OUTPUT_DIR == Path(config.__file__).parent / "output"
+    assert config.SOURCE_OUTPUT_DIR.is_absolute()
+
+
+def test_the_default_does_not_depend_on_the_folder_the_server_is_launched_from(
+        from_sources, monkeypatch):
+    here, there = from_sources / "here", from_sources / "there"
+    here.mkdir()
+    there.mkdir()
+    monkeypatch.chdir(here)
+    first = config.initial_output_dir()
+    monkeypatch.chdir(there)
+    second = config.initial_output_dir()
+    assert first == second == str(from_sources / "sources" / "output")
+    assert Path(first).is_absolute() and Path(first).is_dir()      # created when missing
+    assert sorted(p.name for p in from_sources.iterdir()) == ["here", "sources", "there"]
+
+
+def test_the_default_is_the_real_folder_next_to_config_py_when_nothing_is_patched(
+        monkeypatch):
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.delenv("CLIENT_PUBLIC_DIR", raising=False)
+    assert config.initial_output_dir() == str(Path(config.__file__).parent / "output")
+
+
+def test_a_folder_named_from_sources_is_used_as_it_is_and_not_created(from_sources, monkeypatch):
+    monkeypatch.setenv("CLIENT_PUBLIC_DIR", str(from_sources / "out"))
+    assert config.initial_output_dir() == str(from_sources / "out")
+    assert not (from_sources / "out").exists()         # not created, as before
+    assert not (from_sources / "sources").exists()     # and the default is left alone
+
+
+def test_an_empty_value_counts_as_none_from_sources(from_sources, monkeypatch):
+    monkeypatch.setenv("CLIENT_PUBLIC_DIR", "")
+    assert config.initial_output_dir() == str(from_sources / "sources" / "output")

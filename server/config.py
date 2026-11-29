@@ -7,6 +7,7 @@ import os
 import platform
 import sys
 from datetime import date
+from pathlib import Path
 
 PROFILE_ENV = {
     "dob": "USER_DOB",
@@ -14,6 +15,11 @@ PROFILE_ENV = {
     "height": "USER_HEIGHT_CM",
     "weight": "USER_WEIGHT_KG",
 }
+
+
+# Where a server run from sources keeps its files: next to this file, so it does
+# not depend on the folder the command is launched from.
+SOURCE_OUTPUT_DIR = Path(__file__).parent / "output"
 
 
 def default_data_dir() -> str:
@@ -62,15 +68,24 @@ def initial_output_dir() -> str:
 
     Packaged (frozen) app: the folder the desktop shell passes in CLIENT_PUBLIC_DIR,
     so the shell and the server always agree on it, or `frozen_data_dir()` when
-    the server is started by hand. Anywhere else, CLIENT_PUBLIC_DIR or the
-    folder the web client is served from.
+    the server is started by hand. Run from sources: CLIENT_PUBLIC_DIR, or the
+    `output` folder next to this file (SOURCE_OUTPUT_DIR), whatever the folder the
+    server is launched from. From sources, a folder named by CLIENT_PUBLIC_DIR is
+    used as it is and not created; the default one is.
     """
     explicit = os.environ.get("CLIENT_PUBLIC_DIR")
     if getattr(sys, "frozen", False):
         folder = explicit or frozen_data_dir()
         os.makedirs(folder, exist_ok=True)
         return folder
-    return explicit or os.path.join("..", "client", "public")
+    if explicit:
+        return explicit
+    # Created at import, once, because three code paths write here (the session
+    # config, the pipeline output and last_run.json): checking in one place
+    # beats repeating the check in each of them.
+    folder = str(SOURCE_OUTPUT_DIR)
+    os.makedirs(folder, exist_ok=True)
+    return folder
 
 
 CLIENT_PUBLIC_DIR = initial_output_dir()
