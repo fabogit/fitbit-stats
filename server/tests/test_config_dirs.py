@@ -88,7 +88,7 @@ def test_the_default_is_the_real_folder_next_to_config_py_when_nothing_is_patche
 def test_a_folder_named_from_sources_is_used_as_it_is_and_not_created(from_sources, monkeypatch):
     monkeypatch.setenv("CLIENT_PUBLIC_DIR", str(from_sources / "out"))
     assert config.initial_output_dir() == str(from_sources / "out")
-    assert not (from_sources / "out").exists()         # not created here: the pipeline does it
+    assert not (from_sources / "out").exists()         # not created, as before
     assert not (from_sources / "sources").exists()     # and the default is left alone
 
 

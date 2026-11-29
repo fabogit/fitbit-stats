@@ -70,20 +70,20 @@ def initial_output_dir() -> str:
     so the shell and the server always agree on it, or `frozen_data_dir()` when
     the server is started by hand. Run from sources: CLIENT_PUBLIC_DIR, or the
     `output` folder next to this file (SOURCE_OUTPUT_DIR), whatever the folder the
-    server is launched from. A folder named by CLIENT_PUBLIC_DIR is used as it is
-    and created only in the packaged app (from sources the pipeline creates it);
-    the other defaults are created here.
+    server is launched from. From sources, a folder named by CLIENT_PUBLIC_DIR is
+    used as it is and not created; the default one is.
     """
     explicit = os.environ.get("CLIENT_PUBLIC_DIR")
     if getattr(sys, "frozen", False):
         folder = explicit or frozen_data_dir()
-    elif explicit:
+        os.makedirs(folder, exist_ok=True)
+        return folder
+    if explicit:
         return explicit
-    else:
-        folder = str(SOURCE_OUTPUT_DIR)
     # Created at import, once, because three code paths write here (the session
     # config, the pipeline output and last_run.json): checking in one place
     # beats repeating the check in each of them.
+    folder = str(SOURCE_OUTPUT_DIR)
     os.makedirs(folder, exist_ok=True)
     return folder
 
